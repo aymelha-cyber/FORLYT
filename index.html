@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Solar & Pobmek Adventure</title>
+    <style>
+        body { margin: 0; background: #222; font-family: sans-serif; overflow: hidden; touch-action: none; }
+        canvas { display: block; background: #333; margin: 0 auto; border-bottom: 2px solid #555; width: 100%; height: auto; max-width: 800px; }
+        
+        #ui { position: absolute; top: 10px; width: 100%; text-align: center; color: white; pointer-events: none; }
+        
+        /* Mobil Kontrol Paneli */
+        .controls { display: flex; justify-content: space-between; padding: 10px; max-width: 800px; margin: 0 auto; }
+        .btn-group { display: grid; grid-template-columns: repeat(3, 50px); gap: 10px; }
+        .btn { width: 50px; height: 50px; background: rgba(255,255,255,0.2); border: 2px solid #fff; border-radius: 10px; 
+                   display: flex; align-items: center; justify-content: center; color: white; user-select: none; -webkit-user-select: none; }
+        .btn:active { background: rgba(255,255,255,0.5); }
+        .solar-btn { border-color: #ff4500; }
+        .pobmek-btn { border-color: #00bfff; }
+    </style>
+</head>
+<body>
+
+<div id="ui">
+    <h3 id="levelText">Level: 1 / 3</h3>
+    <div style="font-size: 12px;">Solar & Pobmek</div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<div class="controls">
+    <div class="btn-group">
+        <div class="btn pobmek-btn" id="btnW">W</div>
+        <div class="btn pobmek-btn" id="btnA">A</div>
+        <div class="btn pobmek-btn" id="btnD">D</div>
+    </div>
+    <div class="btn-group">
+        <div class="btn solar-btn" id="btnUp">↑</div>
+        <div class="btn solar-btn" id="btnLeft">←</div>
+        <div class="btn solar-btn" id="btnRight">→</div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+canvas.width = 800;
+canvas.height = 400;
+
+const solarImg = new Image(); solarImg.src = 'solar.png';
+const pobmekImg = new Image(); pobmekImg.src = 'pobmek.png';
+
+let currentLevel = 1;
+const gravity = 0.5;
+
+let players = {
+    solar: { x: 50, y: 300, w: 40, h: 40, vx: 0, vy: 0, onGround: false },
+    pobmek: { x: 100, y: 300, w: 40, h: 40, vx: 0, vy: 0, onGround: false }
+};
+
+const levels = {
+    1: { platforms: [{x:0, y:380, w:800, h:20}, {x:300, y:280, w:200, h:20}], hazards: [{x:400, y:375, w:100, h:5, type:'water'}], goal: {x:730, y:310} },
+    2: { platforms: [{x:0, y:380, w:800, h:20}, {x:100, y:250, w:150, h:20}, {x:500, y:200, w:150, h:20}], hazards: [{x:300, y:375, w:200, h:5, type:'lava'}], goal: {x:550, y:130} },
+    3: { platforms: [{x:0, y:380, w:800, h:20}, {x:350, y:150, w:300, h:20}], hazards: [{x:0, y:375, w:800, h:5, type:'slime'}], goal: {x:600, y:80} }
+};
+
+const keys = {};
+// Hem klavye hem buton desteği
+const activeButtons = {};
+
+function setupBtn(id, keyCode) {
+    const btn = document.getElementById(id);
+    btn.ontouchstart = (e) => { e.preventDefault(); keys[keyCode] = true; };
+    btn.ontouchend = (e) => { e.preventDefault(); keys[keyCode] = false; };
+    btn.onmousedown = () => keys[keyCode] = true;
+    btn.onmouseup = () => keys[keyCode] = false;
+}
+
+setupBtn('btnW', 'KeyW'); setupBtn('btnA', 'KeyA'); setupBtn('btnD', 'KeyD');
+setupBtn('btnUp', 'ArrowUp'); setupBtn('btnLeft', 'ArrowLeft'); setupBtn('btnRight', 'ArrowRight');
+
+window.onkeydown = (e) => keys[e.code] = true;
+window.onkeyup = (e) => keys[e.code] = false;
+
+function update() {
+    // Solar Controls
+    if (keys['ArrowLeft']) players.solar.vx = -4;
+    else if (keys['ArrowRight']) players.solar.vx = 4;
+    else players.solar.vx = 0;
+    if (keys['ArrowUp'] && players.solar.onGround) { players.solar.vy = -10; players.solar.onGround = false; }
+
+    // Pobmek Controls
+    if (keys['KeyA']) players.pobmek.vx = -4;
+    else if (keys['KeyD']) players.pobmek.vx = 4;
+    else players.pobmek.vx = 0;
+    if (keys['KeyW'] && players.pobmek.onGround) { players.pobmek.vy = -10; players.pobmek.onGround = false; }
+
+    [players.solar, players.pobmek].forEach(p => {
+        p.vy += gravity; p.x += p.vx; p.y += p.vy; p.onGround = false;
+        levels[currentLevel].platforms.forEach(plat => {
+            if (p.x < plat.x + plat.w && p.x + p.w > plat.x && p.y < plat.y + plat.h && p.y + p.h > plat.y) {
+                if (p.vy > 0) { p.y = plat.y - p.h; p.vy = 0; p.onGround = true; }
+            }
+        });
+        levels[currentLevel].hazards.forEach(h => {
+            if (p.x < h.x + h.w && p.x + p.w > h.x && p.y < h.y + h.h && p.y + p.h > h.y) {
+                if ((p === players.solar && h.type === 'water') || (p === players.pobmek && h.type === 'lava') || h.type === 'slime') {
+                    p.x = 50; p.y = 300;
+                }
+            }
+        });
+    });
+
+    let goal = levels[currentLevel].goal;
+    if (players.solar.x > goal.x && players.pobmek.x > goal.x) {
+        if (currentLevel < 3) {
+            currentLevel++; players.solar.x = 50; players.pobmek.x = 100;
+            document.getElementById("levelText").innerText = "Level: " + currentLevel + " / 3";
+        } else { alert("LOVE YOU TEACHER! Promo Completed."); currentLevel = 1; }
+    }
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+    ctx.font = "bold 50px Arial";
+    ctx.fillText("LOVE YOU TEACHER", 150, 200);
+
+    levels[currentLevel].platforms.forEach(p => { ctx.fillStyle = "#777"; ctx.fillRect(p.x, p.y, p.w, p.h); });
+    levels[currentLevel].hazards.forEach(h => {
+        ctx.fillStyle = h.type === 'lava' ? '#f44' : (h.type === 'water' ? '#4af' : '#4f4');
+        ctx.fillRect(h.x, h.y, h.w, h.h);
+    });
+
+    ctx.fillStyle = "gold"; ctx.fillRect(levels[currentLevel].goal.x, levels[currentLevel].goal.y, 40, 60);
+
+    // Resimler yoksa kare çiz (Fallback)
+    [players.solar, players.pobmek].forEach(p => {
+        const img = p === players.solar ? solarImg : pobmekImg;
+        if (img.complete && img.naturalWidth !== 0) {
+            ctx.drawImage(img, p.x, p.y, p.w, p.h);
+        } else {
+            ctx.fillStyle = p === players.solar ? "red" : "blue";
+            ctx.fillRect(p.x, p.y, p.w, p.h);
+        }
+    });
+
+    update();
+    requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
